@@ -65,9 +65,9 @@ func TestGetFeatureFlag(t *testing.T) {
 
 func TestGetFeatureFlags(t *testing.T) {
 	tests := []struct {
-		name       string
-		seed       map[string]string
-		wantStatus int
+		name         string
+		seed         map[string]string
+		wantStatus   int
 		wantContains []string
 	}{
 		{name: "empty list returns empty JSON array", seed: nil, wantStatus: http.StatusOK, wantContains: []string{}},
@@ -92,13 +92,13 @@ func TestGetFeatureFlags(t *testing.T) {
 
 func TestCreateFeatureFlag(t *testing.T) {
 	tests := []struct {
-		name         string
-		key          string
-		body         string
-		seed         map[string]string
-		wantStatus   int
-		wantBody     string
-		wantStored   string // expected value in store after request
+		name       string
+		key        string
+		body       string
+		seed       map[string]string
+		wantStatus int
+		wantBody   string
+		wantStored string // expected value in store after request
 	}{
 		{name: "creates new flag from request body", key: "new-flag", body: "enabled", wantStatus: http.StatusAccepted, wantBody: "", wantStored: "enabled"},
 		{name: "existing flag returns conflict", key: "existing", seed: map[string]string{"existing": "old"}, body: "v2", wantStatus: http.StatusConflict, wantBody: "Feature flag found", wantStored: "old"},
@@ -158,11 +158,11 @@ func TestUpdateFeatureFlag(t *testing.T) {
 
 func TestDeleteFeatureFlag(t *testing.T) {
 	tests := []struct {
-		name       string
-		key        string
-		seed       map[string]string
-		wantStatus int
-		wantBody   string
+		name        string
+		key         string
+		seed        map[string]string
+		wantStatus  int
+		wantBody    string
 		wantMissing bool
 	}{
 		{name: "deletes existing flag", key: "flag", seed: map[string]string{"flag": "v"}, wantStatus: http.StatusOK, wantBody: "", wantMissing: true},
