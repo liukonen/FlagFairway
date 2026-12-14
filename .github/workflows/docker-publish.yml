@@ -20,10 +20,10 @@ jobs:
       backend-bin-dir: ${{ steps.backend.outputs.dir }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@v4
 
       - name: Setup Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+        uses: docker/setup-buildx-action@v3
 
       #################################
       # Build UI → export locally
@@ -54,13 +54,13 @@ jobs:
           echo "dir=$(pwd)/backend-bin" >> $GITHUB_OUTPUT
 
       - name: Upload UI artifact
-        uses: actions/upload-artifact@4d1d4f20ceb9a3c6d0d49493e8c1c9b0c89b3e81
+        uses: actions/upload-artifact@v4
         with:
           name: ui-build
           path: ./ui-build
 
       - name: Upload backend binaries
-        uses: actions/upload-artifact@4d1d4f20ceb9a3c6d0d49493e8c1c9b0c89b3e81
+        uses: actions/upload-artifact@v4
         with:
           name: backend-bin
           path: ./backend-bin
@@ -72,10 +72,10 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@v4
 
       - name: Setup Go
-        uses: actions/setup-go@c306f2d0d31c8b654e5d6ea3e6c4e4d757d4c50c
+        uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           check-latest: true
@@ -105,22 +105,22 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@v4
 
       - name: Download UI artifact
-        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        uses: actions/download-artifact@v4
         with:
           name: ui-build
           path: ./ui-build
 
       - name: Download backend binaries
-        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        uses: actions/download-artifact@v4
         with:
           name: backend-bin
           path: ./backend-bin
 
       - name: Setup Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+        uses: docker/setup-buildx-action@v3
 
       #################################
       # Build single-arch deploy image for integration test
@@ -185,7 +185,7 @@ jobs:
           curl -sf "$BASE/" | head -c 1000 | grep -q "html\|FlagFairway" && echo "UI served OK"
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288fcdca85face03835215907d2a7430
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
@@ -217,25 +217,25 @@ jobs:
       packages: write
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@v4
 
       - name: Download UI artifact
-        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        uses: actions/download-artifact@v4
         with:
           name: ui-build
           path: ./ui-build
 
       - name: Download backend binaries
-        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        uses: actions/download-artifact@v4
         with:
           name: backend-bin
           path: ./backend-bin
 
       - name: Setup Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+        uses: docker/setup-buildx-action@v3
 
       - name: Login to GHCR
-        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121
+        uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -245,7 +245,7 @@ jobs:
       # Build and push final multi-arch image
       #################################
       - name: Build and push deploy image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile.deploy
