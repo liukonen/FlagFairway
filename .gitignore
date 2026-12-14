@@ -24,6 +24,11 @@ yourapp
 # Temporary files
 *.tmp
 
+# Docker build artifacts (generated in CI, not committed)
+/backend-bin/
+/ui-build/
+/extracted-app
+
 # Logs
 *.log
 
