@@ -13,6 +13,7 @@ import (
 )
 
 var (
+	store      FeatureFlagStore
 	db         *badger.DB
 	cronRunner *cron.Cron
 )
@@ -28,6 +29,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+
+	store = &badgerStore{db: db}
 
 	// Run garbage collection in a separate Goroutine
 	location, _ := time.LoadLocation("America/Chicago")
@@ -65,18 +68,8 @@ func main() {
 // @Router       /feature_flags [get]
 func getFeatureFlags(c *echo.Context) error {
 	var featureFlags []string
-	err := db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.PrefetchValues = false
-		it := txn.NewIterator(opts)
-		defer it.Close()
-
-		for it.Rewind(); it.Valid(); it.Next() {
-			featureFlags = append(featureFlags, string(it.Item().Key()))
-		}
-
-		return nil
-	})
+	var err error
+	featureFlags, err = store.List()
 	if err != nil {
 		return c.String(http.StatusServiceUnavailable, err.Error())
 	}
@@ -168,18 +161,7 @@ func getHealth(c *echo.Context) error {
 }
 
 func getFlag(key string) (string, error) {
-	var flagValue string
-
-	err := db.View(func(txn *badger.Txn) error {
-		item, err := txn.Get([]byte(key))
-		if err != nil {
-			return err
-		}
-		return item.Value(func(val []byte) error {
-			flagValue = string(val)
-			return nil
-		})
-	})
+	flagValue, err := store.Get(key)
 	if err != nil {
 		return "", err
 	}
@@ -188,17 +170,11 @@ func getFlag(key string) (string, error) {
 }
 
 func addOrUpdateFlag(key, value string) error {
-	fmt.Print(key, value)
-	return db.Update(func(txn *badger.Txn) error {
-		return txn.Set([]byte(key), []byte(value))
-	})
+	return store.Set(key, value)
 }
 
 func deleteFlag(key string) error {
-	fmt.Print(key)
-	return db.Update(func(txn *badger.Txn) error {
-		return txn.Delete([]byte(key))
-	})
+	return store.Delete(key)
 }
 
 func RequestBody(c *echo.Context) (string, error) {

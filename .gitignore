@@ -29,3 +29,5 @@ yourapp
 
 /data
 /data2
+
+/tests/playwright/node_modules

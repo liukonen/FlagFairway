@@ -1,4 +1,4 @@
-name: Deploy
+name: CI & Deploy
 
 on:
   push:
@@ -10,15 +10,226 @@ env:
   IMAGE_NAME: liukonen/flagfairway
 
 jobs:
-  build:
+  # Build UI + backend binaries (no push)
+  build-artifacts:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ui-build-dir: ${{ steps.ui.outputs.dir }}
+      backend-bin-dir: ${{ steps.backend.outputs.dir }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+
+      #################################
+      # Build UI → export locally
+      #################################
+      - name: Build UI artifact
+        id: ui
+        run: |
+          docker buildx build \
+            -f Dockerfile.ui \
+            --cache-to type=gha,mode=max \
+            --output type=local,dest=./ui-build \
+            .
+          echo "dir=$(pwd)/ui-build" >> $GITHUB_OUTPUT
+
+      #################################
+      # Build backend → export both arches
+      #################################
+      - name: Build backend binaries
+        id: backend
+        run: |
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            -f Dockerfile.backend \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --output type=local,dest=./backend-bin \
+            .
+          echo "dir=$(pwd)/backend-bin" >> $GITHUB_OUTPUT
+
+      - name: Upload UI artifact
+        uses: actions/upload-artifact@4d1d4f20ceb9a3c6d0d49493e8c1c9b0c89b3e81
+        with:
+          name: ui-build
+          path: ./ui-build
+
+      - name: Upload backend binaries
+        uses: actions/upload-artifact@4d1d4f20ceb9a3c6d0d49493e8c1c9b0c89b3e81
+        with:
+          name: backend-bin
+          path: ./backend-bin
+
+  # Run Go unit tests
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+      - name: Setup Go
+        uses: actions/setup-go@c306f2d0d31c8b654e5d6ea3e6c4e4d757d4c50c
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run unit tests
+        run: go test -v ./...
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go fmt check
+        run: |
+          if [ -n "$(gofmt -l .)" ]; then
+            gofmt -l .
+            exit 1
+          fi
+
+  # Integration test: build and run deploy image, exercise API
+  integration-test:
+    needs: build-artifacts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+      - name: Download UI artifact
+        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        with:
+          name: ui-build
+          path: ./ui-build
+
+      - name: Download backend binaries
+        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        with:
+          name: backend-bin
+          path: ./backend-bin
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+
+      #################################
+      # Build single-arch deploy image for integration test
+      #################################
+      - name: Build deploy image (amd64)
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            -f Dockerfile.deploy \
+            --load \
+            -t ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:integration-test \
+            .
+
+      #################################
+      # Run container and test API
+      #################################
+      - name: Start integration test container
+        run: |
+          docker rm -f flagfairway-it 2>/dev/null || true
+          docker run -d --name flagfairway-it -p 18411:8080 \
+            -v flagfairway-it-data:/app/data \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:integration-test
+
+      - name: Wait for health endpoint
+        run: |
+          for i in {1..60}; do
+            if curl -sf http://127.0.0.1:18411/api/v1/health | grep -q "Healthy"; then
+              echo "healthy"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs flagfairway-it
+          exit 1
+
+      - name: Test API CRUD
+        run: |
+          set -euo pipefail
+          BASE="http://127.0.0.1:18411"
+          echo "--- CREATE flag ---"
+          curl -sS -X POST -d "enabled" "$BASE/api/v1/feature_flags/new-feature" | cat
+          echo
+          echo "--- GET flag ---"
+          curl -sf "$BASE/api/v1/feature_flags/new-feature" | grep -q "enabled"
+          echo "--- LIST flags ---"
+          curl -sf "$BASE/api/v1/feature_flags" | grep -q "new-feature"
+          echo "--- UPDATE flag ---"
+          curl -sS -X PUT -d "disabled" "$BASE/api/v1/feature_flags/new-feature" | cat
+          echo
+          curl -sf "$BASE/api/v1/feature_flags/new-feature" | grep -q "disabled"
+          echo "--- UPDATE missing (409) ---"
+          curl -sf -o /dev/null -w "%{http_code}" -X PUT -d "x" "$BASE/api/v1/feature_flags/ghost" | grep -q "^409$"
+          echo "--- DELETE flag ---"
+          curl -sS -X DELETE "$BASE/api/v1/feature_flags/new-feature" | cat
+          echo
+          echo "--- GET deleted (404) ---"
+          curl -sf -o /dev/null -w "%{http_code}" "$BASE/api/v1/feature_flags/new-feature" | grep -q "^404$"
+
+      - name: Test UI is served
+        run: |
+          BASE="http://127.0.0.1:18411"
+          curl -sf "$BASE/" | head -c 1000 | grep -q "html\|FlagFairway" && echo "UI served OK"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288fcdca85face03835215907d2a7430
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'tests/playwright/package-lock.json'
+
+      - name: Install Playwright tests dependencies
+        working-directory: tests/playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright UI tests
+        working-directory: tests/playwright
+        run: npx playwright test
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f flagfairway-it 2>/dev/null || true
+          docker volume rm flagfairway-it-data 2>/dev/null || true
+
+  # Publish multi-arch image (only on tags + main, after tests pass)
+  publish:
+    needs: [build-artifacts, test, integration-test]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+      - name: Download UI artifact
+        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        with:
+          name: ui-build
+          path: ./ui-build
+
+      - name: Download backend binaries
+        uses: actions/download-artifact@0e3441d0c06e0a26970a81d85b84046c777c1390
+        with:
+          name: backend-bin
+          path: ./backend-bin
 
       - name: Setup Buildx
         uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
@@ -31,32 +242,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       #################################
-      # Build UI → export locally
-      #################################
-      - name: Build UI artifact
-        run: |
-          docker buildx build \
-            -f Dockerfile.ui \
-            --cache-to type=gha,mode=max \
-            --output type=local,dest=./ui-build \
-            --output type=local,dest=./ui-build \
-            .
-
-      #################################
-      # Build backend → export both arches
-      #################################
-      - name: Build backend binaries
-        run: |
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f Dockerfile.backend \
-            --cache-from type=gha \
-            --cache-to type=gha,mode=max \
-            --output type=local,dest=./backend-bin \
-            .
-
-      #################################
-      # Build final multi-arch image
+      # Build and push final multi-arch image
       #################################
       - name: Build and push deploy image
         uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
@@ -68,3 +254,10 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Tag on release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG=${GITHUB_REF#refs/tags/}
+          docker tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$TAG
+          docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$TAG
