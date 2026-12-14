@@ -12,7 +12,7 @@ export default defineConfig({
   failFast: true,
   // Re-use recently used browsers
   workers: process.env.CI ? 1 : undefined,
-  reporter: process.env.CI ? ['dot'] : ['list', 'dot'],
+  reporter: process.env.CI ? [['dot']] : [['list'], ['dot']],
   // Shared settings for all tests
   use: {
     headless: true,
