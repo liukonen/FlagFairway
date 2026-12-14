@@ -8,5 +8,4 @@ COPY ui-build/build /app/internal/ui/build
 
 VOLUME ["/data"]
 EXPOSE 8080
-USER 1000:1000
 ENTRYPOINT ["/app/app"]
