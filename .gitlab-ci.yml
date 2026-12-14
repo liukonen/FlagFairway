@@ -16,7 +16,7 @@ variables:
 # ---------------------------------------------------------------
 unit-test:
   stage: test
-  image: golang:1.27.3-bookworm
+  image: golang:1.27.5-bookworm
   before_script:
     - go mod download
   script:
