@@ -157,7 +157,7 @@ build:
 # ---------------------------------------------------------------
 deploy:
   stage: deploy
-  image: alpine:3.19
+  image: alpine:3.25
   script:
     - echo "Deploying $CI_REGISTRY/$CI_PROJECT_PATH:$CI_COMMIT_SHORT_SHA"
     - echo "Replace this job with your actual deployment (docker-compose, k8s, SSH, etc.)."
