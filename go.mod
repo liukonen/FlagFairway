@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/dgraph-io/badger/v4 v4.9.6
-	github.com/labstack/echo/v5 v5.4.4
+	github.com/labstack/echo/v5 v5.5.0
 	github.com/stretchr/testify v1.12.1
 )
 
