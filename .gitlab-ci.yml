@@ -99,7 +99,7 @@ integration-test:
 # ---------------------------------------------------------------
 playwright-test:
   stage: integration
-  image: mcr.microsoft.com/playwright:v1.49.0-jammy
+  image: mcr.microsoft.com/playwright:v1.66.0-jammy
   script:
     - echo "Building Docker image for UI tests..."
     - docker build -f dockerfile -t $IMAGE_NAME:ci .
