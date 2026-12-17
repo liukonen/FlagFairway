@@ -54,13 +54,13 @@ jobs:
           echo "dir=$(pwd)/backend-bin" >> $GITHUB_OUTPUT
 
       - name: Upload UI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-build
           path: ./ui-build
 
       - name: Upload backend binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-bin
           path: ./backend-bin
@@ -108,13 +108,13 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download UI artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-build
           path: ./ui-build
 
       - name: Download backend binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: backend-bin
           path: ./backend-bin
@@ -223,13 +223,13 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download UI artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-build
           path: ./ui-build
 
       - name: Download backend binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: backend-bin
           path: ./backend-bin
